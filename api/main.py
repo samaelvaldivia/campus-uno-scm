@@ -12,9 +12,11 @@ VERSION=(ROOT/'VERSION').read_text().strip()
 ENV=os.environ.get('APP_ENV','dev')
 FLAG=os.environ.get('ENROLLMENT_ENABLED','true')
 DB=os.environ.get('DATABASE_URL','sqlite:///runtime/campus.sqlite3')
-if ENV in ('stage','prod') and os.environ.get('LOCAL_DEMO')!='1' and not os.environ.get('DATABASE_URL'):
+if ENV in ('stage','prod') and os.environ.get('LOCAL_DEMO')=='1':
+    raise RuntimeError('LOCAL_DEMO prohibido en stage/prod; use dev para laboratorio')
+if ENV in ('stage','prod') and not os.environ.get('DATABASE_URL'):
     raise RuntimeError('DATABASE_URL requerida')
-if ENV in ('stage','prod') and os.environ.get('LOCAL_DEMO')!='1' and not DB.startswith('postgresql://'):
+if ENV in ('stage','prod') and not DB.startswith('postgresql://'):
     raise RuntimeError('PostgreSQL requerido fuera del ensayo')
 if ENV not in ('dev','stage','prod') or FLAG not in ('true','false') or not DB.startswith(('sqlite:///','postgresql://')):
     raise RuntimeError('Contrato de configuración inválido')
