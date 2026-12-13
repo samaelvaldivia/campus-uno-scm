@@ -1,0 +1,102 @@
+name: release-cloud
+on:
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: 'Promote to protected prod after stage (final release)'
+        type: boolean
+        default: false
+permissions: {contents: read}
+concurrency: {group: campus-cloud, cancel-in-progress: false}
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {contents: write, packages: write, checks: read}
+    outputs:
+      api: ${{ steps.publish.outputs.api }}
+      web: ${{ steps.publish.outputs.web }}
+      version: ${{ steps.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt && python -m ops.gates
+      - name: Require successful CI on exact main commit
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --paginate --jq '.check_runs[] | select(.name=="tests" and .conclusion=="success" and .app.slug=="github-actions") | .id' | grep -q '[0-9]'
+      - name: Login
+        env: {TOKEN: '${{ github.token }}'}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - id: publish
+        name: Publish immutable pair
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          base="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if git rev-parse -q --verify "refs/tags/v$version"; then echo 'Tag already exists; never overwrite'; exit 1; fi
+          # Fail closed if registry tag exists or inspection is ambiguous.
+          for component in api web; do
+            image="$base/$component:$version"
+            if out=$(docker manifest inspect "$image" 2>&1); then echo 'Registry tag exists'; exit 1; fi
+            if ! grep -Eiq 'manifest unknown|no such manifest|name unknown' <<< "$out"; then echo "$out"; exit 1; fi
+          done
+          for component in api web; do
+            image="$base/$component:$version"
+            docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f "$component/Dockerfile" -t "$image" .
+            docker push "$image"
+            ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+            [[ $ref =~ @sha256:[a-f0-9]{64}$ ]]
+            printf '%s=%s\n' "$component" "$ref" >> "$GITHUB_OUTPUT"
+            printf '%s=%s\n' "$component" "$ref" >> digests.txt
+          done
+          printf 'version=%s\ncommit=%s\nrun=%s\n' "$version" "$GITHUB_SHA" "$GITHUB_RUN_ID" >> digests.txt
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: {name: release-digests, path: digests.txt}
+      - name: Create release with actual merged PR notes
+        env: {GH_TOKEN: '${{ github.token }}', VERSION: '${{ steps.publish.outputs.version }}'}
+        run: gh release create "v$VERSION" digests.txt --target "$GITHUB_SHA" --generate-notes --title "Campus UNO v$VERSION"
+  stage:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: stage
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy and verify stage
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          API: ${{ needs.publish.outputs.api }}
+          WEB: ${{ needs.publish.outputs.web }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: set -o pipefail; bash ops/remote.sh deploy stage "$API" "$WEB" "$VERSION" "$GITHUB_RUN_ID" | tee stage.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: stage-evidence, path: stage.log}
+  prod:
+    needs: [publish, stage]
+    if: inputs.promote
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - name: Promote exact stage digests (no build)
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          API: ${{ needs.publish.outputs.api }}
+          WEB: ${{ needs.publish.outputs.web }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: set -o pipefail; bash ops/remote.sh deploy prod "$API" "$WEB" "$VERSION" "$GITHUB_RUN_ID" | tee prod.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: prod-evidence, path: prod.log}

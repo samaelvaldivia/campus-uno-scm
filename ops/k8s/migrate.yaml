@@ -1,0 +1,17 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: campus-migrate}
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      imagePullSecrets: [{name: ghcr}]
+      containers:
+      - name: migrate
+        image: __API__
+        command: [python, -m, ops.migrate]
+        env:
+        - {name: APP_ENV, value: '__ENV__'}
+        - name: DATABASE_URL
+          valueFrom: {secretKeyRef: {name: campus-db, key: url}}

@@ -1,0 +1,21 @@
+name: rollback-cloud
+on: workflow_dispatch
+permissions: {contents: read}
+concurrency: {group: campus-cloud, cancel-in-progress: false}
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controlled flag exercise
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: set -o pipefail; bash ops/remote.sh rollback prod | tee rollback.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: rollback-evidence, path: rollback.log}

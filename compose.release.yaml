@@ -1,0 +1,7 @@
+services:
+  api:
+    image: ${API_IMAGE:?digest obligatorio}
+    build: !reset null
+  web:
+    image: ${WEB_IMAGE:?digest obligatorio}
+    build: !reset null

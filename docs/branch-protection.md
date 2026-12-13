@@ -1,0 +1,2 @@
+# Gobierno SCM
+Main: PR obligatorio, 1 aprobación independiente, invalidar aprobaciones obsoletas, revisión CODEOWNERS cuando corresponda, check `tests` obligatorio y actualizado, conversaciones resueltas, sin bypass de administradores ni force push. Configurar en GitHub y exportar evidencia. Un colaborador real con permiso write debe revisar los cambios. Las cuentas y la configuración no se incluyen en el ZIP.
