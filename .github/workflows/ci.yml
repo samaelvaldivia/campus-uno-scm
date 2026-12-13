@@ -37,3 +37,5 @@ jobs:
           curl -fsS http://127.0.0.1:18080/inscripciones | python -c 'import json,sys; assert any(x["estudiante"]=="CI-DOCKER" for x in json.load(sys.stdin))'
       - name: Scan git history
         run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner
+      - name: Dependency consistency
+        run: python -m pip check
