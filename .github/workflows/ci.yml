@@ -1,0 +1,39 @@
+name: gates
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_DB: campus, POSTGRES_USER: campus, POSTGRES_PASSWORD: ephemeral_test_only}
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U campus" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements-postgres.txt
+      - run: python -m ops.gates
+      - run: pip check
+      - run: python -m ops.postgres_smoke
+        env:
+          APP_ENV: stage
+          DATABASE_URL: postgresql://campus:ephemeral_test_only@127.0.0.1:5432/campus
+      - name: Docker integration
+        env: {DB_PASSWORD: ephemeral_test_only, WEB_PORT: '18080'}
+        run: |
+          set -euo pipefail
+          docker compose config --quiet
+          docker compose up -d --build
+          trap 'docker compose logs --tail=50; docker compose down -v' EXIT
+          for i in {1..60}; do curl -fsS http://127.0.0.1:18080/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:18080/health
+          curl -fsS -H 'Content-Type: application/json' -d '{"estudiante":"CI-DOCKER","aprobadas":["PROG-I"]}' http://127.0.0.1:18080/inscripciones | python -c 'import json,sys; assert json.load(sys.stdin)["ok"]'
+          docker compose restart api
+          for i in {1..60}; do curl -fsS http://127.0.0.1:18080/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:18080/inscripciones | python -c 'import json,sys; assert any(x["estudiante"]=="CI-DOCKER" for x in json.load(sys.stdin))'
+      - name: Scan git history
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner
