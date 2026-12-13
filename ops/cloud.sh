@@ -26,6 +26,9 @@ if [[ $mode == deploy ]]; then
   test "$(k get deploy web -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$web"
   k get pods -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,IMAGE_ID:.status.containerStatuses[0].imageID
   k get pvc
+  for component in api web; do
+    k get pods -l app="$component" -o json | python3 -c 'import json,sys; expected=sys.argv[1]; pods=json.load(sys.stdin)["items"]; active=[p for p in pods if not p["metadata"].get("deletionTimestamp")]; assert len(active)==2; assert all(p["spec"]["containers"][0]["image"]==expected and p["status"]["containerStatuses"][0]["ready"] for p in active); print("Two ready replicas:", expected)' "$([[ $component == api ]] && echo "$api" || echo "$web")"
+  done
   k exec deploy/web -- wget -qO- http://127.0.0.1/health | tee /tmp/campus-health-"$env".json
   python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["status"]=="ok" and x["version"]==sys.argv[2] and x["env"]==sys.argv[3]' /tmp/campus-health-"$env".json "$version" "$env"
   if [[ $env == stage ]]; then
