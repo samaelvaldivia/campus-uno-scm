@@ -65,8 +65,8 @@ def metrics():
         n=counts['requests']; errors=counts['errors']
     return {'version':VERSION,'env':ENV,'requests':n,'errors_5xx':errors,'error_rate':errors/n if n else 0}
 class Inscripcion(BaseModel):
-    estudiante: str
-    aprobadas: list[str]=Field(default_factory=list)
+    estudiante: str=Field(max_length=80)
+    aprobadas: list[str]=Field(default_factory=list,max_length=50)
 @app.get('/')
 def home(): return FileResponse(ROOT/'web/index.html')
 @app.get('/health')
@@ -83,8 +83,9 @@ def inscribir(datos:Inscripcion):
     with connect() as c:
         if DB.startswith('sqlite:///'): c.execute('BEGIN IMMEDIATE')
         else: c.execute('LOCK TABLE inscripciones IN SHARE ROW EXCLUSIVE MODE')
-        inscritos=[r[0] for r in c.execute(sql('SELECT estudiante FROM inscripciones WHERE materia=?'),('PROG-II',)).fetchall()]
-        result=evaluar_inscripcion(datos.estudiante,{'codigo':'PROG-II','cupo':30,'prerrequisitos':['PROG-I']},datos.aprobadas,inscritos)
-        if result['ok']:c.execute(sql('INSERT INTO inscripciones(estudiante,materia) VALUES (?,?)'),(datos.estudiante,'PROG-II'))
+        estudiante=datos.estudiante.strip()
+        inscritos=[r[0].strip() for r in c.execute(sql('SELECT estudiante FROM inscripciones WHERE materia=?'),('PROG-II',)).fetchall()]
+        result=evaluar_inscripcion(estudiante,{'codigo':'PROG-II','cupo':30,'prerrequisitos':['PROG-I']},datos.aprobadas,inscritos)
+        if result['ok']:c.execute(sql('INSERT INTO inscripciones(estudiante,materia) VALUES (?,?)'),(estudiante,'PROG-II'))
     log.info(json.dumps({'version':VERSION,'env':ENV,'event':'inscripcion','motivo':result['motivo'],'status':200}))
     return result
