@@ -1,0 +1,2 @@
+# Control de promoción
+El job prod depende de publish y stage. La entrada de ambos es la misma pareja de digests, no etiquetas. El entorno prod requiere aprobación humana y solo main. Verificar dos réplicas Ready por componente y conservar imageID en logs; no habilitar acceso directo a la API Kubernetes desde internet. La identidad SSH opera el clúster de laboratorio, no debe reutilizarse en producción real.
