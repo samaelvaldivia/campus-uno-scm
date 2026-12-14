@@ -47,7 +47,7 @@ jobs:
           done
           for component in api web; do
             image="$base/$component:$version"
-            docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f "$component/Dockerfile" -t "$image" .
+            docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f "$component/Dockerfile" -t "$image" .
             docker push "$image"
             ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
             [[ $ref =~ @sha256:[a-f0-9]{64}$ ]]
