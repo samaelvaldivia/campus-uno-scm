@@ -84,7 +84,7 @@ def inscribir(datos:Inscripcion):
         if DB.startswith('sqlite:///'): c.execute('BEGIN IMMEDIATE')
         else: c.execute('LOCK TABLE inscripciones IN SHARE ROW EXCLUSIVE MODE')
         estudiante=datos.estudiante.strip()
-        inscritos=[r[0] for r in c.execute(sql('SELECT estudiante FROM inscripciones WHERE materia=?'),('PROG-II',)).fetchall()]
+        inscritos=[r[0].strip() for r in c.execute(sql('SELECT estudiante FROM inscripciones WHERE materia=?'),('PROG-II',)).fetchall()]
         result=evaluar_inscripcion(estudiante,{'codigo':'PROG-II','cupo':30,'prerrequisitos':['PROG-I']},datos.aprobadas,inscritos)
         if result['ok']:c.execute(sql('INSERT INTO inscripciones(estudiante,materia) VALUES (?,?)'),(estudiante,'PROG-II'))
     log.info(json.dumps({'version':VERSION,'env':ENV,'event':'inscripcion','motivo':result['motivo'],'status':200}))

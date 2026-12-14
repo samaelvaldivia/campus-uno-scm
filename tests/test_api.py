@@ -12,3 +12,28 @@ class CampusTest(unittest.TestCase):
         self.assertTrue(c.post('/inscripciones',json={'estudiante':'E1','aprobadas':['PROG-I']}).json()['ok'])
         self.assertEqual(c.get('/inscripciones').json(),[{'estudiante':'E1','materia':'PROG-II'}])
         self.assertEqual(c.post('/inscripciones',json={'estudiante':'E1','aprobadas':['PROG-I']}).json()['motivo'],'duplicada')
+
+    def test_legacy_identifier_duplicate(self):
+        from api.main import connect, sql
+        migrate()
+        with connect() as conn:
+            conn.execute(
+                sql('INSERT INTO inscripciones(estudiante,materia) VALUES (?,?)'),
+                (' E-LEGACY ', 'PROG-II')
+            )
+        try:
+            c = TestClient(app)
+            result = c.post('/inscripciones', json={
+                'estudiante': 'E-LEGACY',
+                'aprobadas': ['PROG-I']
+            }).json()
+            self.assertEqual(result, {
+                'ok': False,
+                'motivo': 'duplicada'
+            })
+        finally:
+            with connect() as conn:
+                conn.execute(
+                    sql('DELETE FROM inscripciones WHERE estudiante IN (?,?)'),
+                    (' E-LEGACY ', 'E-LEGACY')
+                )
