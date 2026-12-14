@@ -19,6 +19,7 @@ if [[ $mode == deploy ]]; then
   sed -e "s|__API__|$api|g" -e "s|__ENV__|$env|g" k8s/migrate.yaml | k apply -f -
   if ! k wait --for=condition=complete job/campus-migrate --timeout=180s; then k logs job/campus-migrate; exit 1; fi
   k logs job/campus-migrate
+  k exec statefulset/db -- psql -U campus -d campus -c "SELECT version FROM schema_migrations ORDER BY version;"
   sed -e "s|__API__|$api|g" -e "s|__WEB__|$web|g" -e "s|__ENV__|$env|g" k8s/app.yaml | k apply -f -
   waitroll api; waitroll web
   test "$(k get deploy api -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$api"
