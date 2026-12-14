@@ -1,0 +1,2 @@
+# Seguridad
+Gate obligatorio: Gitleaks examina historial completo del repositorio de campaña, con redacción de hallazgos. El escáner local heurístico es complementario. No publicar archivos .env, claves SSH, kubeconfig, credenciales ni datos reales. Si aparece un secreto, revocarlo y rotarlo antes de limpiar historia. Los secretos del entorno GitHub se usan solo en jobs de despliegue. PostgreSQL queda en ClusterIP y usa credenciales diferentes por namespace. Registrar resultado del gate, no el secreto.
